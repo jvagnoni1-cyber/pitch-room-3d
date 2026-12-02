@@ -48,7 +48,7 @@ Style presets (Noir, Blockbuster, Horror, Music video, Documentary, Western, Dre
 - `index.html`: layout, styles, and the preset buttons
 - `main.js`: renderer, orbit camera, input, player states (walk, sit, drive), collision, shadows, story beats, per-frame loop
 - `assets.js`: the model manifest (file, scale, facing) and the loader. Models that fail to load fall back to the procedural art.
-- `assets/`: KayKit models and textures (CC0), grouped by pack. See `assets/LICENSES.md`.
+- `assets/`: models and textures (all CC0) from the KayKit and Quaternius packs, grouped by pack. See `assets/LICENSES.md`.
 - `world.js`: pitch parsing, set selection, and the city, coast and space builders
 - `sets.js`: the campsite, street race and living room builders, with their collision circles, vehicles and interactables
 - `kit.js`: shared materials, cached geometry and helper functions
@@ -67,7 +67,9 @@ Each model in `assets.js` has a `file`, a `scale` (to bring the pack's units to 
 ## Known limits
 
 - Most of the set is still procedural: the campsite tents and chairs, the hiker, the TV, the boat, the coast and space sets, and the ATV.
-- The KayKit models were measured and loaded in Node, but not yet looked at in a browser. Facing and placement are unverified for everything except the cars (which were checked from their wheel positions). The furniture (couch, armchair) may need a `rot` of π if sitters end up facing the wall.
+- The KayKit models were measured and loaded in Node, but not yet looked at in a browser. Facing and placement are unverified for everything except the cars (which were checked from their wheel positions). The furniture (couch, armchair) may need a `rot` of π if sitters end up facing the wall. The new Fantasy bookcase is on the living-room wall with a guessed facing and may need a `rot` too.
+- The space set uses Space Base pieces for the landing pads, lander, solar panels and turbine, but the rotating station and the crates are still procedural.
+- Not used yet: the Adventurers characters (their rig would need an animation mixer to play the idle clips), the Bestiary monsters (no set has a monster role yet, and its licence does not allow the files to be shipped as standalone assets), the Downtown street tiles and props (their textures are large), the SBS textures, and the Godot sky shader (no licence file, so it is not copied in).
 - The FBX packs (characters, weapons) and the Brackeys and Binbun effects are not used yet. The FBX pack has no licence file, and the Binbun pack is a Godot project.
 - Collision uses simple circles, so tight spaces can feel rough.
 - Performance depends on the machine. Use the Quality option (Low for older school laptops) and turn off shadows if the frame rate drops.

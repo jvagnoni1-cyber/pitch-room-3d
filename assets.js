@@ -75,6 +75,23 @@ const MANIFEST = {
   'platformer/cone': { file: 'assets/platformer/cone.gltf', scale: ONE },
   'platformer/cone_blue': { file: 'assets/platformer/cone_blue.gltf', scale: ONE },
   'halloween/lantern_standing': { file: 'assets/halloween/lantern_standing.gltf', scale: ONE },
+
+  // Space Base (CC0). Measured in metres already.
+  'space/landingpad_small': { file: 'assets/space/landingpad_small.gltf', scale: ONE },
+  'space/lander_A': { file: 'assets/space/lander_A.gltf', scale: ONE },
+  'space/solarpanel': { file: 'assets/space/solarpanel.gltf', scale: ONE },
+  'space/windturbine_low': { file: 'assets/space/windturbine_low.gltf', scale: ONE },
+
+  // ResourceBits (CC0). Measured in metres already.
+  'resource/Wood_Log_A': { file: 'assets/resource/Wood_Log_A.gltf', scale: ONE },
+  'resource/Fuel_A_Barrel': { file: 'assets/resource/Fuel_A_Barrel.gltf', scale: ONE },
+  'resource/Fuel_B_Barrel': { file: 'assets/resource/Fuel_B_Barrel.gltf', scale: ONE },
+  'resource/Fuel_A_Jerrycan': { file: 'assets/resource/Fuel_A_Jerrycan.gltf', scale: ONE },
+
+  // Fantasy Props MegaKit (CC0). Measured in metres already.
+  'fantasy/Bookcase_2': { file: 'assets/fantasy/Bookcase_2.gltf', scale: ONE },
+  'fantasy/Crate_Wooden': { file: 'assets/fantasy/Crate_Wooden.gltf', scale: ONE },
+  'fantasy/Barrel': { file: 'assets/fantasy/Barrel.gltf', scale: ONE },
 };
 
 // Loaded templates: key -> { template: Group, meta: { half, rad, height } }

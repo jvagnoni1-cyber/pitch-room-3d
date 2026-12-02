@@ -10,7 +10,7 @@
 
 import * as THREE from 'three';
 import { mats, rbox, cyl, sphere, group, mesh, surface } from './kit.js';
-import { kitOr } from './assets.js';
+import { kit, kitOr } from './assets.js';
 
 // KayKit models for the sets. Each falls back to the procedural builder if it didn't load.
 const TREE_KEYS = ['forest/Tree_1_A', 'forest/Tree_2_A', 'forest/Tree_3_A', 'forest/Tree_4_A', 'forest/Tree_Bare_1_A'];
@@ -171,7 +171,7 @@ export function buildCamp(c) {
   c.anims.push((t) => { fireLight.intensity = 30 + Math.sin(t * 11) * 4 + Math.sin(t * 5.3) * 3; });
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    place(c, buildLog(1.8), Math.cos(a) * 1.5, -14 + Math.sin(a) * 1.5, a + Math.PI / 2, 0);
+    place(c, kitOr('resource/Wood_Log_A', () => buildLog(1.8)), Math.cos(a) * 1.5, -14 + Math.sin(a) * 1.5, a + Math.PI / 2, 0);
   }
 
   // Four camp chairs around the fire, each facing it.
@@ -194,6 +194,12 @@ export function buildCamp(c) {
     g.add(l);
     c.lamps.push(l);
   }
+
+  // Supplies by the tents: a wooden crate and a barrel. Skipped if the models are missing.
+  const crate = kit('fantasy/Crate_Wooden');
+  if (crate) addProp(c, crate, -8, -2.5, 0.3);
+  const barrel = kit('fantasy/Barrel');
+  if (barrel) addProp(c, barrel, 7, -1.5, 0);
 
   // A drivable ATV parked at the edge of the clearing.
   addVehicle(c, buildATV(0xf2c230), 10, 4, 0.6, { drivable: true, kind: 'atv', maxSpeed: 12, accel: 10, turn: 2.4 });
@@ -221,6 +227,12 @@ export function buildRace(c) {
     addProp(c, buildBarrier(), 13.5, z, Math.PI / 2, 1.0);
   }
   for (const [x, z] of [[-14, 24], [14, 24], [-14, -100], [14, -100]]) addProp(c, buildTyreStack(4), x, z, 0);
+
+  // Pit supplies beside the start-line tyres: two fuel barrels and a jerrycan.
+  for (const [key, x, z] of [['resource/Fuel_A_Barrel', -16, 29.5], ['resource/Fuel_B_Barrel', -16, 31.2], ['resource/Fuel_A_Jerrycan', 16, 29]]) {
+    const m = kit(key);
+    if (m) addProp(c, m, x, z, 0.4);
+  }
   for (let z = 10; z > -110; z -= 30) {
     addProp(c, kitOr('city/streetlight', () => buildStreetLamp(0xffd9a0)), -11.4, z, 0);
     addProp(c, kitOr('city/streetlight', () => buildStreetLamp(0xffd9a0)), 11.4, z - 15, 0);
@@ -260,7 +272,7 @@ export function buildHome(c) {
 
   // Wall shelf above the TV, bookshelf on the left wall.
   wallItem(c, buildWallShelf(), 2.3, 2.5);
-  addProp(c, buildBookshelf(7), -5.5, 1.2, Math.PI / 2, 0.7);
+  addProp(c, kitOr('fantasy/Bookcase_2', () => buildBookshelf(7)), -5.5, 1.2, Math.PI / 2, 0.75);
 
   // TV on the sideboard, facing the room.
   addProp(c, buildSideboard(0x3d2a1e), 2.3, -4.25, 0, 1.1);

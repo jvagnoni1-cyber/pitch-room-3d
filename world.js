@@ -395,6 +395,21 @@ function buildSpace(c) {
     addProp(c, buildCrate([0x6b7a8f, 0x8a6a4a, 0x4a7a6a][i % 3]), Math.cos(a) * r, Math.sin(a) * r, R() * 6);
   }
   for (const [x, z] of [[-30, 10], [28, -30]]) addProp(c, buildAntenna(c.accents[1]), x, z, 0);
+
+  // Landing kit from Space Base: two pads, a lander, solar panels and a wind turbine.
+  // Each piece gets its model's own collision radius. Missing models are skipped.
+  const landingKit = [
+    ['space/landingpad_small', -6, 6, 0],
+    ['space/landingpad_small', 9, -8, 0.5],
+    ['space/lander_A', -13, -12, 0.8],
+    ['space/solarpanel', -9, -15, 0.7],
+    ['space/solarpanel', 10, 12, -0.4],
+    ['space/windturbine_low', 17, 12, 0],
+  ];
+  for (const [key, x, z, rot] of landingKit) {
+    const m = kit(key);
+    if (m) addProp(c, m, x, z, rot);
+  }
 }
 
 // ---------- Entry point ----------
