@@ -52,6 +52,9 @@
       padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, 0.55);
       border: 1px solid rgba(255, 255, 255, 0.1); }
     #hint { position: absolute; left: 16px; bottom: 14px; font-size: 12px; color: #8a92b5; }
+    #prompt { position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%); display: none;
+      font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 8px;
+      background: rgba(255, 209, 102, 0.94); color: #111; white-space: nowrap; }
     #labels { position: absolute; inset: 0; pointer-events: none; }
     .label { position: absolute; left: 0; top: 0; translate: -50% -50%; font-weight: 700;
       font-size: 16px; color: #ffd166; text-shadow: 0 0 8px rgba(255, 209, 102, 0.8); }
@@ -71,6 +74,11 @@
         <button data-pitch="A detective chases a stolen painting through a rain-soaked neon city">Neon noir</button>
         <button data-pitch="A lighthouse keeper finds a drifting ship during a storm on a rocky coast">Storm coast</button>
         <button data-pitch="A station crew on a distant planet picks up an alien signal">Space station</button>
+      </div>
+      <div class="row">
+        <button data-pitch="Three friends camp by a river in the forest and a stranger walks out of the trees">Campsite</button>
+        <button data-pitch="A rookie racer chases a rival through a night street race">Street race</button>
+        <button data-pitch="A family argues over the TV in their living room while the power goes out">Living room</button>
       </div>
       <div class="row">
         <button id="build">Build the set</button>
@@ -99,8 +107,9 @@
     </div>
 
     <div id="caption"></div>
+    <div id="prompt"></div>
     <div id="labels"></div>
-    <div id="hint">Click the scene to look · WASD move · Shift to run · Esc to release the mouse</div>
+    <div id="hint">Click the scene to take the mouse · WASD move · Shift run · Mouse orbits the camera · E sit or drive · Esc releases the mouse</div>
   </div>
 
   <script type="importmap">

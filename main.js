@@ -9,6 +9,7 @@ import { parsePitch, buildWorld } from './world.js';
 import { DEFAULTS, STYLES, loadOptions, saveOptions, needsRebuild } from './options.js';
 import { GradeShader, GRADE_MODES } from './grade.js';
 import { mountOptions } from './ui.js';
+import { buildHiker, animateHiker, faceHiker, setHikerVisible } from './character.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -17,6 +18,7 @@ const statusEl = $('status');
 const captionEl = $('caption');
 const labelsEl = $('labels');
 const hintEl = $('hint');
+const promptEl = $('prompt');
 const barTop = $('bar-top');
 const barBottom = $('bar-bottom');
 const optsPanel = $('options');
@@ -25,6 +27,11 @@ const styleSel = $('style');
 
 // The one options object. Panel changes mutate it in place, so world code sees them.
 const opts = loadOptions();
+
+const PLAYER_R = 0.42;                 // body radius used for collisions
+const DEFAULT_BOUNDS = { minX: -420, maxX: 420, minZ: -420, maxZ: 420 };
+const SUN_OFFSET = new THREE.Vector3(-30, 60, 20);
+const SHADOW_SIZE = { low: 1024, medium: 2048, high: 2048 };
 
 const WRAP = 'Film wrapped. Hit "Build the set" or re-roll for another take.';
 const STRUCTURES = {
@@ -71,18 +78,27 @@ const TIME = {
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05060d);
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
 
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1500);
-camera.rotation.order = 'YXZ';
 
 const hemi = new THREE.HemisphereLight(0x3a4a7a, 0x101018, 1);
 const sun = new THREE.DirectionalLight(0xffffff, 0.5);
-sun.position.set(-40, 80, 30);
-scene.add(hemi, sun);
+sun.position.copy(SUN_OFFSET);
+sun.shadow.camera.left = -40;
+sun.shadow.camera.right = 40;
+sun.shadow.camera.top = 40;
+sun.shadow.camera.bottom = -40;
+sun.shadow.camera.near = 1;
+sun.shadow.camera.far = 260;
+sun.shadow.camera.updateProjectionMatrix();
+sun.shadow.bias = -0.0005;
+sun.shadow.normalBias = 0.03;
+scene.add(hemi, sun, sun.target);
 
 const composer = new EffectComposer(renderer);
 composer.addPass(new RenderPass(scene, camera));
@@ -97,7 +113,26 @@ composer.addPass(gradePass);
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
-const player = { pos: new THREE.Vector3(0, 1.7, 10), yaw: 0, pitch: 0 };
+// The hiker lives outside the world group so rebuilding the set never removes them.
+const hiker = buildHiker();
+scene.add(hiker.root);
+hiker.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+// Player: on foot ('walk'), seated ('sit') or behind the wheel ('drive').
+const player = { pos: new THREE.Vector3(0, 0, 10), face: 0, state: 'walk', seat: null, veh: null, anim: 0 };
+// Orbit camera: yaw turns around the player, pitch is how far above the player the camera sits.
+const cam = { yaw: 0, pitch: 0.25 };
+const camTarget = new THREE.Vector3();
+const tmpP = new THREE.Vector3();
+
+let obstacles = [];
+let vehicles = [];
+let interactables = [];
+let bounds = DEFAULT_BOUNDS;
+let actionQueued = false;
+let mouseIdle = 9;
+let moving = false;
+
 const keys = {};
 const clock = new THREE.Clock();
 const tmp = new THREE.Vector3();
@@ -108,7 +143,6 @@ let activePitch = pitchBox.value;
 let beaconObjs = [];
 let act = 0;              // number of beacons reached
 let flash = 0;            // lightning flash level
-let moving = false;
 let base = { hemi: 1, sun: 0.5, fog: 0.01 };
 let stageCaption = '';
 let titleUntil = 0;
@@ -177,7 +211,7 @@ function weatherState(spec) {
   if (w === 'auto') {
     if (spec.mood.rain) w = 'rain';
     else if (spec.mood.haunt) w = 'fog';
-    else w = spec.biome === 'city' ? 'rain' : 'clear';
+    else w = spec.biome === 'city' || spec.biome === 'coast' ? 'rain' : 'clear';
   }
   const rain = ({ clear: 0, rain: 0.6, storm: 1, fog: 0.15 }[w] ?? 0) * opts.rainAmount;
   return { name: w, rain, fogMul: w === 'fog' ? 2.5 : 1, storm: w === 'storm' };
@@ -192,8 +226,15 @@ function build(text) {
   clearWorld();
   world = buildWorld(worldGroup, spec, opts);
   const cfg = world.cfg;
-  const tod = TIME[opts.time] || TIME.day;
+  obstacles = world.obstacles;
+  vehicles = world.vehicles;
+  interactables = world.interactables;
+  bounds = cfg.bounds || DEFAULT_BOUNDS;
 
+  // Every mesh in the set casts and receives the sun's shadow.
+  worldGroup.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+
+  const tod = TIME[opts.time] || TIME.day;
   const tint = (hex) => {
     const c = new THREE.Color(hex);
     c.r *= tod.tint[0];
@@ -214,11 +255,17 @@ function build(text) {
   const S = currentStructure();
   buildBeacons(S.beacons.map((i) => cfg.beacons[i]), S.labels);
 
-  player.pos.set(0, 1.7, 10);
-  player.yaw = 0;
-  player.pitch = 0;
+  player.pos.set(cfg.spawn[0], 0, cfg.spawn[1]);
+  player.face = 0;
+  player.state = 'walk';
+  player.seat = null;
+  player.veh = null;
+  player.anim = 0;
+  cam.yaw = 0;
+  cam.pitch = spec.biome === 'home' ? 0.12 : 0.25;
   act = 0;
   flash = 0;
+  setHikerVisible(hiker, opts.showHiker);
 
   const wx = weatherState(spec);
   statusEl.textContent = `${spec.biome} · ${opts.time} · ${wx.name}`;
@@ -263,10 +310,20 @@ function applyStatic() {
   renderer.setPixelRatio(pr);
   composer.setPixelRatio(pr);
   renderer.toneMappingExposure = opts.exposure;
+
+  renderer.shadowMap.enabled = opts.shadows;
+  sun.castShadow = opts.shadows;
+  const size = SHADOW_SIZE[opts.quality] || 2048;
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.mapSize.set(size, size);
+    if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+  }
+
   camera.fov = LENS_FOV[opts.lens] || 60;
   camera.updateProjectionMatrix();
   labelsEl.style.display = opts.labels ? 'block' : 'none';
   hintEl.style.display = opts.showHint ? 'block' : 'none';
+  if (player.state !== 'drive') setHikerVisible(hiker, opts.showHiker);
   resize();
 }
 
@@ -322,13 +379,15 @@ document.addEventListener('mousemove', (e) => {
   if (document.pointerLockElement !== canvas) return;
   const k = 0.0022 * opts.sensitivity;
   const sign = opts.invertY ? -1 : 1;
-  player.yaw -= e.movementX * k;
-  player.pitch = THREE.MathUtils.clamp(player.pitch - sign * e.movementY * k, -1.4, 1.4);
+  cam.yaw -= e.movementX * k;
+  cam.pitch = THREE.MathUtils.clamp(cam.pitch + sign * e.movementY * k, -0.1, 1.2);
+  mouseIdle = 0;
 });
 
 window.addEventListener('keydown', (e) => {
   if (['TEXTAREA', 'INPUT', 'SELECT'].includes(e.target.tagName)) return;
   keys[e.code] = true;
+  if (e.code === 'KeyE' && !e.repeat) actionQueued = true;
   if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
 });
 window.addEventListener('keyup', (e) => { keys[e.code] = false; });
@@ -347,13 +406,44 @@ document.querySelectorAll('[data-pitch]').forEach((btn) => {
 
 window.addEventListener('resize', resize);
 
-// ---------- Per-frame ----------
+// ---------- Collision ----------
 
-function step(dt) {
+// Pushes p (anything with x and z) out of every collision circle it overlaps.
+// skip lets a driven vehicle ignore its own circle. Returns true if anything was pushed.
+function pushOut(p, r, skip = null) {
+  let hit = false;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const ob of obstacles) {
+      if (ob === skip) continue;
+      const dx = p.x - ob.x;
+      const dz = p.z - ob.z;
+      const min = ob.r + r;
+      const d2 = dx * dx + dz * dz;
+      if (d2 < min * min) {
+        const d = Math.sqrt(d2) || 1e-4;
+        const push = min - d;
+        p.x += (dx / d) * push;
+        p.z += (dz / d) * push;
+        hit = true;
+      }
+    }
+  }
+  return hit;
+}
+
+function clampBounds(p) {
+  p.x = THREE.MathUtils.clamp(p.x, bounds.minX, bounds.maxX);
+  p.z = THREE.MathUtils.clamp(p.z, bounds.minZ, bounds.maxZ);
+}
+
+// ---------- Player states ----------
+
+function walkStep(dt) {
   const run = keys.ShiftLeft || keys.ShiftRight;
   const speed = opts.moveSpeed * (run ? 2 : 1) * dt;
-  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
-  const rx = Math.cos(player.yaw), rz = -Math.sin(player.yaw);
+  // Camera-relative axes, so W always goes where the camera looks.
+  const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
+  const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
   let dx = 0, dz = 0;
   if (keys.KeyW) { dx += fx; dz += fz; }
   if (keys.KeyS) { dx -= fx; dz -= fz; }
@@ -362,12 +452,178 @@ function step(dt) {
   moving = dx !== 0 || dz !== 0;
   if (moving) {
     const len = Math.hypot(dx, dz);
-    player.pos.x += (dx / len) * speed;
-    player.pos.z += (dz / len) * speed;
+    dx /= len;
+    dz /= len;
+    player.pos.x += dx * speed;
+    player.pos.z += dz * speed;
+    // The model faces -Z at rotation 0, so the yaw that faces (dx, dz) is atan2(-dx, -dz).
+    player.face = Math.atan2(-dx, -dz);
   }
-  player.pos.x = THREE.MathUtils.clamp(player.pos.x, -420, 420);
-  player.pos.z = THREE.MathUtils.clamp(player.pos.z, -420, 420);
+  pushOut(player.pos, PLAYER_R);
+  clampBounds(player.pos);
 }
+
+// Car physics: throttle, brake or reverse, coasting, steering. Speed drops on a hit.
+function driveStep(dt) {
+  const v = player.veh;
+  const thr = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
+  if (thr > 0) {
+    v.speed = Math.min(v.maxSpeed, v.speed + v.accel * dt);
+  } else if (thr < 0) {
+    if (v.speed > 0.5) v.speed = Math.max(0, v.speed - v.accel * 2 * dt);
+    else v.speed = Math.max(-v.maxSpeed * 0.4, v.speed - v.accel * 0.6 * dt);
+  } else {
+    v.speed *= Math.max(0, 1 - 1.2 * dt);
+  }
+
+  // Heading grows to the left (+Y rotation). Steering flips when reversing, as in a real car.
+  const steer = (keys.KeyA ? 1 : 0) - (keys.KeyD ? 1 : 0);
+  const grip = Math.min(1, Math.abs(v.speed) / 4);
+  if (v.speed !== 0) v.heading += steer * v.turn * grip * Math.sign(v.speed) * dt;
+
+  v.x += -Math.sin(v.heading) * v.speed * dt;
+  v.z += -Math.cos(v.heading) * v.speed * dt;
+  tmpP.set(v.x, 0, v.z);
+  if (pushOut(tmpP, v.ob.r, v.ob)) v.speed *= 0.3;
+  clampBounds(tmpP);
+  v.x = tmpP.x;
+  v.z = tmpP.z;
+
+  v.g.position.set(v.x, 0, v.z);
+  v.g.rotation.y = v.heading;
+  v.ob.x = v.x;
+  v.ob.z = v.z;
+  player.pos.set(v.x, 0, v.z);
+  moving = Math.abs(v.speed) > 0.1;
+}
+
+function nearestInteractable() {
+  let best = null;
+  let bestD = Infinity;
+  for (const it of interactables) {
+    if (it.veh && it.veh.driven) continue;
+    const d = Math.hypot(player.pos.x - it.x, player.pos.z - it.z);
+    if (d < it.r && d < bestD) { best = it; bestD = d; }
+  }
+  return best;
+}
+
+function sitDown(it) {
+  player.state = 'sit';
+  player.seat = it.seat;
+  player.pos.set(it.seat.x, 0, it.seat.z);
+  player.face = it.seat.yaw;
+  moving = false;
+}
+
+function standUp() {
+  const s = player.seat;
+  // The sitter faces out of the furniture, so standing up means stepping forward.
+  player.pos.set(s.x - Math.sin(s.yaw) * 0.8, 0, s.z - Math.cos(s.yaw) * 0.8);
+  pushOut(player.pos, PLAYER_R);
+  clampBounds(player.pos);
+  player.state = 'walk';
+  player.seat = null;
+}
+
+function enterVehicle(v) {
+  player.state = 'drive';
+  player.veh = v;
+  v.driven = true;
+  v.speed = 0;
+  setHikerVisible(hiker, false);
+}
+
+function exitVehicle() {
+  const v = player.veh;
+  // Step out on the driver's side (left of the heading).
+  const lx = -Math.cos(v.heading);
+  const lz = Math.sin(v.heading);
+  player.pos.set(v.x + lx * 2.2, 0, v.z + lz * 2.2);
+  pushOut(player.pos, PLAYER_R);
+  clampBounds(player.pos);
+  player.face = Math.atan2(-lx, -lz);
+  v.driven = false;
+  v.speed = 0;
+  player.veh = null;
+  player.state = 'walk';
+  setHikerVisible(hiker, opts.showHiker);
+}
+
+function handleAction(near) {
+  if (player.state === 'sit') standUp();
+  else if (player.state === 'drive') exitVehicle();
+  else if (near && near.kind === 'sit') sitDown(near);
+  else if (near && near.kind === 'drive') enterVehicle(near.veh);
+}
+
+function updatePlayer(dt, t) {
+  // Drive prompts follow the vehicle, which moves.
+  for (const it of interactables) {
+    if (it.veh) { it.x = it.veh.x; it.z = it.veh.z; }
+  }
+
+  const near = player.state === 'walk' ? nearestInteractable() : null;
+  if (actionQueued) {
+    actionQueued = false;
+    handleAction(near);
+  }
+
+  let prompt = '';
+  if (player.state === 'sit') prompt = 'E: Stand up';
+  else if (player.state === 'drive') prompt = 'E: Get out';
+  else if (near) prompt = `E: ${near.label}`;
+  promptEl.textContent = prompt;
+  promptEl.style.display = prompt ? 'block' : 'none';
+
+  if (player.state === 'walk') walkStep(dt);
+  else if (player.state === 'drive') driveStep(dt);
+  else moving = false;
+
+  const run = keys.ShiftLeft || keys.ShiftRight;
+  const animTarget = player.state === 'walk' && moving ? (run ? 1 : 0.5) : 0;
+  player.anim += (animTarget - player.anim) * Math.min(1, dt * 8);
+
+  hiker.root.position.set(player.pos.x, 0, player.pos.z);
+  faceHiker(hiker, dt, player.face);
+  animateHiker(hiker, dt, t, player.anim, player.state === 'sit');
+}
+
+// ---------- Camera and sun ----------
+
+function placeCamera(dt, t) {
+  const driving = player.state === 'drive';
+  // Behind the wheel, the camera drifts back behind the car once the mouse has been still.
+  if (driving && mouseIdle > 1.2) {
+    const h = player.veh.heading;
+    const d = Math.atan2(Math.sin(h - cam.yaw), Math.cos(h - cam.yaw));
+    cam.yaw += d * Math.min(1, dt * 1.8);
+  }
+
+  const dist = opts.camDistance * (driving ? 1.6 : 1);
+  const bob = opts.headBob && moving ? Math.sin(t * 9) * 0.03 : 0;
+  const lift = player.state === 'sit' ? 1.0 : driving ? 1.0 : 1.5;
+  camTarget.set(player.pos.x, lift + bob, player.pos.z);
+
+  const cp = Math.cos(cam.pitch);
+  const sp = Math.sin(cam.pitch);
+  camera.position.set(
+    camTarget.x + Math.sin(cam.yaw) * cp * dist,
+    Math.max(0.3, camTarget.y + sp * dist),
+    camTarget.z + Math.cos(cam.yaw) * cp * dist,
+  );
+  // Keep the camera inside the room or on the set, whatever the orbit does.
+  camera.position.x = THREE.MathUtils.clamp(camera.position.x, bounds.minX + 0.2, bounds.maxX - 0.2);
+  camera.position.z = THREE.MathUtils.clamp(camera.position.z, bounds.minZ + 0.2, bounds.maxZ - 0.2);
+}
+
+// The sun follows the player so the shadow box always covers the area around them.
+function updateSun() {
+  sun.target.position.set(player.pos.x, 0, player.pos.z);
+  sun.position.copy(sun.target.position).add(SUN_OFFSET);
+}
+
+// ---------- Story and per-frame effects ----------
 
 function checkBeacons() {
   const b = beaconObjs[act];
@@ -419,18 +675,20 @@ function updateLabels(t) {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
   const t = clock.elapsedTime;
-
-  step(dt);
-  camera.position.copy(player.pos);
-  if (opts.headBob && moving) camera.position.y += Math.sin(t * 9) * 0.04;
-  camera.rotation.set(player.pitch, player.yaw, 0);
+  mouseIdle += dt;
 
   if (world && currentSpec) {
     const wx = weatherState(currentSpec);
+    updatePlayer(dt, t);
     world.update(t, dt, player.pos, act, { rain: wx.rain, waves: opts.waves, lampGlow: opts.lampGlow });
     checkBeacons();
+    placeCamera(dt, t);
     applyActLook(dt, currentStage(), wx);
+    updateSun();
+  } else {
+    placeCamera(dt, t);
   }
+  camera.lookAt(camTarget);
 
   if (titleUntil && performance.now() > titleUntil) {
     titleUntil = 0;

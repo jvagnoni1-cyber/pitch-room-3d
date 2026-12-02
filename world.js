@@ -1,6 +1,10 @@
 import * as THREE from 'three';
+import { SET_CFG, SET_BUILDERS, makeContext, addProp, addVehicle } from './sets.js';
+import { buildPalm, buildUmbrella, buildCrate, buildAntenna, buildCampChair } from './props.js';
+import { buildSportsCar, buildPoliceCar, buildVan } from './vehicles.js';
 
 // Each biome is a set template. The pitch's keywords pick one and tint the mood.
+// Word stems match at the start of a word, so "rain" also matches "rainy".
 const BIOMES = {
   city: {
     words: ['city', 'neon', 'noir', 'street', 'detective', 'heist', 'bank', 'cyber', 'night', 'taxi', 'alley', 'downtown', 'gang', 'police', 'crime', 'rain'],
@@ -22,6 +26,18 @@ const BIOMES = {
     ground: 0x1a1f2b, hemiSky: 0x303a60, hemiGround: 0x05050a, sun: 0xdde6ff, sunI: 0.9,
     accents: [0x7cff6b, 0x6bd8ff, 0xff6bd8],
     beacons: [[0, -12], [15, -25], [-10, -40]],
+  },
+  camp: {
+    words: ['camp', 'tent', 'forest', 'hike', 'hiking', 'river', 'canoe', 'mountain', 'wilderness', 'campfire', 'lake', 'woods', 'trail', 'backpack', 'outdoor'],
+    ...SET_CFG.camp,
+  },
+  race: {
+    words: ['race', 'racing', 'racer', 'track', 'drift', 'speed', 'drag', 'pit', 'garage', 'chase', 'grand prix', 'car', 'police'],
+    ...SET_CFG.race,
+  },
+  home: {
+    words: ['home', 'house', 'apartment', 'living', 'family', 'couch', 'sofa', 'kitchen', 'flat', 'lounge', 'domestic', 'suburb', 'room', 'tv', 'sitcom', 'roommate'],
+    ...SET_CFG.home,
   },
 };
 
@@ -64,6 +80,8 @@ function rng(seed) {
   };
 }
 
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 export function parsePitch(text) {
   const raw = (text || '').trim() || 'a quiet film';
   const clean = raw.toLowerCase();
@@ -72,14 +90,14 @@ export function parsePitch(text) {
   let biome = null;
   let best = 0;
   for (const [name, b] of Object.entries(BIOMES)) {
-    const hits = b.words.filter((w) => clean.includes(w)).length;
+    const hits = b.words.filter((w) => new RegExp(`\\b${escapeRe(w)}`).test(clean)).length;
     if (hits > best) { best = hits; biome = name; }
   }
-  if (!biome) biome = Object.keys(BIOMES)[seed % 3];
+  if (!biome) biome = ['city', 'coast', 'space', 'camp', 'race', 'home'][seed % 6];
 
   const mood = {};
   for (const [k, words] of Object.entries(MOODS)) {
-    mood[k] = words.some((w) => clean.includes(w));
+    mood[k] = words.some((w) => new RegExp(`\\b${escapeRe(w)}`).test(clean));
   }
   return { text: raw, seed, biome, mood };
 }
@@ -127,6 +145,7 @@ function buildCity(c) {
       b.scale.set(w, h, d);
       b.position.set(x, h / 2, z);
       g.add(b);
+      c.obs.push({ x, z, r: Math.max(w, d) / 2 * 1.02 });
       if (R() < o.neon) addNeon(c, x, z, w, d, h);
     }
   }
@@ -145,6 +164,12 @@ function buildCity(c) {
     bulb.position.copy(lamp.position);
     g.add(bulb);
   }
+
+  // Parked cars along the street. Two of them can be driven.
+  addVehicle(c, buildSportsCar(0xff3d5a, 0x2de2ff), -6, -30, 0);
+  addVehicle(c, buildVan(0xf6c31a), 6, 40, Math.PI);
+  addVehicle(c, buildPoliceCar(), -6, 60, 0, { drivable: true, maxSpeed: 22, accel: 16, turn: 2.0 });
+  addVehicle(c, buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff }), 6, -70, Math.PI, { drivable: true, maxSpeed: 24, accel: 18, turn: 2.2 });
 }
 
 function addNeon(c, x, z, w, d, h) {
@@ -218,8 +243,9 @@ function buildCoast(c) {
   lh.add(tower, band, lantern, beam, beam.target);
   g.add(lh);
   c.beams.push(beam);
+  c.obs.push({ x: 34, z: -40, r: 2.2 });
   anims.push((t) => {
-    beam.target.position.set(Math.cos(t * 0.7) * 60, -20, Math.sin(t * 0.7) * 60);
+    beam.target.position.set(34 + Math.cos(t * 0.7) * 60, -20, -40 + Math.sin(t * 0.7) * 60);
   });
 
   // Boat bobbing out on the water.
@@ -254,7 +280,14 @@ function buildCoast(c) {
     rock.scale.set(s * (1 + R()), s * 0.6, s * (1 + R()));
     rock.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
     g.add(rock);
+    c.obs.push({ x: Math.cos(a) * r, z: Math.sin(a) * r, r: s * 0.9 });
   }
+
+  // Palms and a beach umbrella with two chairs, out of the way of the beacons.
+  for (const [x, z] of [[-20, 12], [22, 8], [-28, -10]]) addProp(c, buildPalm(0x3f8f4a), x, z, R() * 6);
+  addProp(c, buildUmbrella(0xff7b54), 10, 14, 0);
+  addProp(c, buildCampChair(0x2f6b9a), 8.4, 14.2, -Math.PI / 2 + 0.2, 0.4);
+  addProp(c, buildCampChair(0xf2c230), 11.6, 14.2, Math.PI / 2 - 0.2, 0.4);
 }
 
 // ---------- Space ----------
@@ -329,9 +362,18 @@ function buildSpace(c) {
     );
     tip.position.set(x, h + 0.5, z);
     g.add(pillar, tip);
+    c.obs.push({ x, z, r: 1.3 });
     const phase = R() * 6;
     anims.push((t) => { tip.visible = Math.sin(t * 3 + phase) > -0.2; });
   }
+
+  // Crates and antennas around the outside of the landing zone.
+  for (let i = 0; i < 8; i++) {
+    const a = R() * Math.PI * 2;
+    const r = 26 + R() * 30;
+    addProp(c, buildCrate([0x6b7a8f, 0x8a6a4a, 0x4a7a6a][i % 3]), Math.cos(a) * r, Math.sin(a) * r, R() * 6);
+  }
+  for (const [x, z] of [[-30, 10], [28, -30]]) addProp(c, buildAntenna(c.accents[1]), x, z, 0);
 }
 
 // ---------- Entry point ----------
@@ -340,18 +382,20 @@ function buildSpace(c) {
 export function buildWorld(group, spec, opts) {
   const baseCfg = BIOMES[spec.biome];
   const accents = PALETTES[opts.palette] || baseCfg.accents;
-  const cfg = { ...baseCfg, accents };
+  const cfg = { ...baseCfg, accents, spawn: spec.biome === 'home' ? [0, 3.6] : [0, 10] };
 
   const R = rng(spec.seed + (opts.seedOffset | 0) * 7919);
-  const c = { g: group, R, o: opts, cfg, accents, anims: [], lamps: [], beams: [], fx: null };
+  const c = makeContext(group, R, cfg, opts);
+  c.accents = accents;
 
   if (spec.biome === 'city') buildCity(c);
   else if (spec.biome === 'coast') buildCoast(c);
-  else buildSpace(c);
+  else if (spec.biome === 'space') buildSpace(c);
+  else SET_BUILDERS[spec.biome](c);
 
   if (spec.biome === 'space') {
     makeParticles(c, 'dust', DUST_COUNT[opts.quality] ?? 900, cfg.accents[1], 0.6, 1.2, 0.2);
-  } else {
+  } else if (spec.biome !== 'home') {
     makeParticles(c, 'rain', RAIN_COUNT[opts.quality] ?? 2400, 0xaed4ff, 0.45, 14, 0.12);
   }
 
@@ -360,11 +404,21 @@ export function buildWorld(group, spec, opts) {
   return {
     cfg,
     beacons: cfg.beacons,
+    obstacles: c.obs,
+    vehicles: c.veh,
+    interactables: c.inter,
     update(t, dt, player, act, live) {
       for (const f of anims) f(t, dt, live);
 
-      for (const l of lamps) l.intensity = 30 * live.lampGlow;
-      for (const b of beams) b.intensity = 500 * live.lampGlow;
+      // Each light remembers the intensity it was built with, so the glow option scales from there.
+      for (const l of lamps) {
+        if (l.userData.base === undefined) l.userData.base = l.intensity;
+        l.intensity = l.userData.base * live.lampGlow;
+      }
+      for (const b of beams) {
+        if (b.userData.base === undefined) b.userData.base = b.intensity;
+        b.intensity = b.userData.base * live.lampGlow;
+      }
 
       if (fx) {
         // Dust is always on for space. Rain follows the weather level (0..1).

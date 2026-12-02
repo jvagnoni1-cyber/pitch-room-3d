@@ -3,7 +3,7 @@
 
 export const DEFAULTS = {
   // camera
-  lens: 'standard', moveSpeed: 7, sensitivity: 1, headBob: false, invertY: false,
+  lens: 'standard', moveSpeed: 7, sensitivity: 1, headBob: false, invertY: false, camDistance: 5, showHiker: true,
   // picture
   grade: 'none', exposure: 1.1, bloom: 1, grain: 0, vignette: 0.3, letterbox: 'off', fogMult: 1,
   // time and weather
@@ -14,7 +14,7 @@ export const DEFAULTS = {
   biome: 'auto', palette: 'auto', density: 0.85, neon: 0.6, lamps: 6, lampGlow: 1,
   rocks: 24, waves: 1, boat: true, planet: true, stars: 'high',
   // performance and UI
-  quality: 'high', showHint: true,
+  quality: 'high', shadows: true, showHint: true,
   // hidden: bumped by the re-roll button
   seedOffset: 0,
 };
@@ -32,7 +32,9 @@ export const GROUPS = [
         ['wide', 'Wide (75°)'], ['standard', 'Standard (60°)'], ['tele', 'Tele (38°)'], ['tight', 'Tight macro (22°)'],
       ]),
       range('moveSpeed', 'Walk speed', 3, 20, 1),
+      range('camDistance', 'Camera distance', 2, 12, 0.5),
       range('sensitivity', 'Mouse sensitivity', 0.5, 3, 0.1),
+      toggle('showHiker', 'Show the hiker (off = free camera)'),
       toggle('headBob', 'Handheld head bob'),
       toggle('invertY', 'Invert mouse Y'),
     ],
@@ -81,6 +83,7 @@ export const GROUPS = [
     items: [
       select('biome', 'Set type', [
         ['auto', 'Auto (from pitch)'], ['city', 'Neon city'], ['coast', 'Storm coast'], ['space', 'Space station'],
+        ['camp', 'Forest campsite'], ['race', 'Street race'], ['home', 'Living room'],
       ], 'rebuild'),
       select('palette', 'Colour palette', [
         ['auto', 'Auto'], ['neon', 'Neon'], ['pastel', 'Pastel'], ['mono', 'Monochrome'], ['acid', 'Acid'],
@@ -100,6 +103,7 @@ export const GROUPS = [
     title: 'Performance',
     items: [
       select('quality', 'Quality', [['low', 'Low (school laptops)'], ['medium', 'Medium'], ['high', 'High']], 'rebuild'),
+      toggle('shadows', 'Shadows from the sun'),
       toggle('showHint', 'Show controls hint'),
     ],
   },
