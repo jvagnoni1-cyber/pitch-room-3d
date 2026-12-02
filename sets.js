@@ -46,7 +46,8 @@ export const SET_CFG = {
     sky: 0x3b2f2a, fog: 0x3b2f2a, density: 0.0, ground: 0xb8815a,
     hemiSky: 0xfff1dc, hemiGround: 0x8a6a4a, sun: 0xffd6a0, sunI: 1.0,
     accents: [0xf2c230, 0xd9463a, 0x3d7fb0],
-    beacons: [[-0.2, 2.6], [4.6, 1.8], [0.2, -2.6]],
+    // The first beacon is kept more than 3 m from the spawn point (0, 3.6), or Act I finishes on load.
+    beacons: [[-0.4, 0.2], [4.6, 1.8], [0.2, -2.6]],
     // Walkable floor inside the room. The player and the camera stay inside these limits.
     bounds: { minX: -5.6, maxX: 5.6, minZ: -4.2, maxZ: 4.3 },
   },
@@ -155,8 +156,8 @@ export function buildCamp(c) {
   }
 
   // Two tents, sleeping bags and a backpack.
-  addProp(c, buildTent(0xe8604c), -5, -8, 0.35);
-  addProp(c, buildTent(0x3d7fb0), 4.5, -6, -0.4);
+  addProp(c, kitOr('hexagon/tent', () => buildTent(0xe8604c)), -5, -8, 0.35);
+  addProp(c, kitOr('hexagon/tent', () => buildTent(0x3d7fb0)), 4.5, -6, -0.4);
   place(c, buildSleepingBag(0xf2c230), -2.6, -10.5, 0.9);
   place(c, buildSleepingBag(0x7fc8a9), 7.6, -8.4, -0.5);
   place(c, buildBackpack(0xe8702a), 2.6, -9.2, 0.3, 0.02);
@@ -248,6 +249,11 @@ export function buildRace(c) {
   addVehicle(c, kitOr('city/car_taxi', () => buildVan(0xf6c31a)), 3.6, -32, Math.PI);
   addVehicle(c, kitOr('city/car_sedan', () => buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff })), -3.6, -44, 0, { drivable: true, maxSpeed: 28, accel: 20, turn: 2.2 });
   addVehicle(c, kitOr('city/car_hatchback', () => buildSportsCar(0xff2d75, 0x2de2ff)), 3.6, -52, Math.PI, { drivable: true, maxSpeed: 24, accel: 16, turn: 2.0 });
+  // Four more parked cars so the lanes read as a lineup rather than a few cars in the distance.
+  addVehicle(c, kitOr('city/car_taxi', () => buildVan(0xf6c31a)), 3.6, -20, Math.PI);
+  addVehicle(c, kitOr('city/car_stationwagon', () => buildMuscleCar(0xe0a422, 0x1e8c6e)), -3.6, -38, 0);
+  addVehicle(c, kitOr('city/car_police', buildPoliceCar), 3.6, -60, Math.PI);
+  addVehicle(c, kitOr('city/car_hatchback', () => buildSportsCar(0xf2f4f7, 0x1d3f7a)), -3.6, -68, 0);
   return c;
 }
 
@@ -271,7 +277,7 @@ export function buildHome(c) {
   wallItem(c, buildCabinet(0x2b2e35), 4.4, 0.45);
 
   // Wall shelf above the TV, bookshelf on the left wall.
-  wallItem(c, buildWallShelf(), 2.3, 2.5);
+  wallItem(c, kitOr('furniture/shelf_B_large', () => buildWallShelf()), 2.3, 2.5);
   addProp(c, kitOr('fantasy/Bookcase_2', () => buildBookshelf(7)), -5.5, 1.2, Math.PI / 2, 0.75);
 
   // TV on the sideboard, facing the room.
@@ -293,7 +299,7 @@ export function buildHome(c) {
 
   // Blue armchair turned toward the coffee table.
   const armRot = 2.09;
-  addProp(c, buildArmchair(0x2d5fb8), -2.2, 1.6, armRot, 0.8);
+  addProp(c, kitOr('furniture/armchair_pillows', () => buildArmchair(0x2d5fb8)), -2.2, 1.6, armRot, 0.8);
   addSeat(c, -2.2, 1.6, armRot, 0, 0.05, 'Sit in the armchair');
 
   // Floor lamp (a warm light), plants, dumbbells.

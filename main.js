@@ -613,9 +613,10 @@ function placeCamera(dt, t) {
     Math.max(0.3, camTarget.y + sp * dist),
     camTarget.z + Math.cos(cam.yaw) * cp * dist,
   );
-  // Keep the camera inside the room or on the set, whatever the orbit does.
+  // Keep the camera inside the room's side and back walls. The living room has no front wall,
+  // so the camera may swing forward of the player's bounds. Otherwise it gets pushed onto the hiker.
   camera.position.x = THREE.MathUtils.clamp(camera.position.x, bounds.minX + 0.2, bounds.maxX - 0.2);
-  camera.position.z = THREE.MathUtils.clamp(camera.position.z, bounds.minZ + 0.2, bounds.maxZ - 0.2);
+  camera.position.z = THREE.MathUtils.clamp(camera.position.z, bounds.minZ + 0.2, bounds.maxZ + 12);
 }
 
 // The sun follows the player so the shadow box always covers the area around them.
