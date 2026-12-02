@@ -1,0 +1,387 @@
+import * as THREE from 'three';
+
+// Each biome is a set template. The pitch's keywords pick one and tint the mood.
+const BIOMES = {
+  city: {
+    words: ['city', 'neon', 'noir', 'street', 'detective', 'heist', 'bank', 'cyber', 'night', 'taxi', 'alley', 'downtown', 'gang', 'police', 'crime', 'rain'],
+    sky: 0x05060d, fog: 0x0b0d1c, density: 0.012,
+    ground: 0x161926, hemiSky: 0x3a4a7a, hemiGround: 0x101018, sun: 0x8aa0ff, sunI: 0.5,
+    accents: [0xff2d75, 0x2de2ff, 0xffb13b],
+    beacons: [[0, -18], [40, 0], [0, -60]],
+  },
+  coast: {
+    words: ['sea', 'ocean', 'lighthouse', 'ship', 'island', 'storm', 'pirate', 'coast', 'beach', 'boat', 'harbour', 'harbor', 'fishing', 'wave', 'sailor'],
+    sky: 0x3b6a8a, fog: 0x9cc3d3, density: 0.006,
+    ground: 0xd8c08a, hemiSky: 0xbfe0f0, hemiGround: 0x8a7a5a, sun: 0xffe2b0, sunI: 1.4,
+    accents: [0xffd27a, 0xffffff, 0xff7b54],
+    beacons: [[0, -10], [18, -22], [-6, -34]],
+  },
+  space: {
+    words: ['space', 'station', 'alien', 'mars', 'orbit', 'robot', 'planet', 'starship', 'moon', 'galaxy', 'astronaut', 'colony', 'asteroid'],
+    sky: 0x000005, fog: 0x000008, density: 0.0015,
+    ground: 0x1a1f2b, hemiSky: 0x303a60, hemiGround: 0x05050a, sun: 0xdde6ff, sunI: 0.9,
+    accents: [0x7cff6b, 0x6bd8ff, 0xff6bd8],
+    beacons: [[0, -12], [15, -25], [-10, -40]],
+  },
+};
+
+// Mood words add weather and light on top of the biome.
+const MOODS = {
+  rain: ['rain', 'storm', 'flood', 'monsoon', 'wet'],
+  haunt: ['haunt', 'ghost', 'fog', 'mist', 'grave', 'cursed', 'horror', 'dead'],
+  heat: ['desert', 'summer', 'heat', 'sun', 'dust', 'western', 'beach'],
+};
+
+const PALETTES = {
+  neon: [0xff2d75, 0x2de2ff, 0xc8ff3b, 0xff6bd8],
+  pastel: [0xffb3c6, 0xbde0fe, 0xcdb4db, 0xffe5b4],
+  mono: [0xffffff, 0xbfc5d2, 0x7b8294],
+  acid: [0x7cff00, 0xff00c8, 0xfff200],
+};
+
+const RAIN_COUNT = { low: 1200, medium: 2400, high: 3500 };
+const DUST_COUNT = { low: 500, medium: 900, high: 1200 };
+const STAR_COUNT = { off: 0, low: 800, high: 2500 };
+
+function hash(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+// Small seeded random so the same pitch and re-roll always build the same set.
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function parsePitch(text) {
+  const raw = (text || '').trim() || 'a quiet film';
+  const clean = raw.toLowerCase();
+  const seed = hash(clean);
+
+  let biome = null;
+  let best = 0;
+  for (const [name, b] of Object.entries(BIOMES)) {
+    const hits = b.words.filter((w) => clean.includes(w)).length;
+    if (hits > best) { best = hits; biome = name; }
+  }
+  if (!biome) biome = Object.keys(BIOMES)[seed % 3];
+
+  const mood = {};
+  for (const [k, words] of Object.entries(MOODS)) {
+    mood[k] = words.some((w) => clean.includes(w));
+  }
+  return { text: raw, seed, biome, mood };
+}
+
+function makeParticles(c, kind, count, color, opacity, fall, size) {
+  const pos = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    pos[i * 3] = (Math.random() - 0.5) * 120;
+    pos[i * 3 + 1] = Math.random() * 60;
+    pos[i * 3 + 2] = (Math.random() - 0.5) * 120;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const mat = new THREE.PointsMaterial({ color, size, transparent: true, opacity, depthWrite: false });
+  const points = new THREE.Points(geo, mat);
+  c.g.add(points);
+  c.fx = { kind, points, pos, count, fall };
+}
+
+// ---------- City ----------
+
+function buildCity(c) {
+  const { g, R, o, cfg, anims } = c;
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(900, 900),
+    new THREE.MeshStandardMaterial({ color: cfg.ground, roughness: 0.3, metalness: 0 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  g.add(ground);
+
+  const blockGeo = new THREE.BoxGeometry(1, 1, 1);
+  const blockMat = new THREE.MeshStandardMaterial({ color: 0x191c2c, roughness: 0.5, metalness: 0.1 });
+
+  // Grid of blocks with open streets at x = 0 and z = 0. Density decides how many survive.
+  for (let gx = -7; gx <= 7; gx++) {
+    for (let gz = -7; gz <= 7; gz++) {
+      if (gx === 0 || gz === 0 || R() > o.density) continue;
+      const w = 8 + R() * 3;
+      const d = 8 + R() * 3;
+      const h = 6 + R() ** 2 * 50;
+      const x = gx * 22 + (R() - 0.5) * 4;
+      const z = gz * 22 + (R() - 0.5) * 4;
+      const b = new THREE.Mesh(blockGeo, blockMat);
+      b.scale.set(w, h, d);
+      b.position.set(x, h / 2, z);
+      g.add(b);
+      if (R() < o.neon) addNeon(c, x, z, w, d, h);
+    }
+  }
+
+  // Street lamps along the x = -7 side of the main street.
+  for (let i = 0; i < o.lamps; i++) {
+    const z = (i - 3) * 24 + 12;
+    const lamp = new THREE.PointLight(0xffb36b, 30, 70, 1.5);
+    lamp.position.set(-7, 7, z);
+    g.add(lamp);
+    c.lamps.push(lamp);
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.4, 12, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd9a0 })
+    );
+    bulb.position.copy(lamp.position);
+    g.add(bulb);
+  }
+}
+
+function addNeon(c, x, z, w, d, h) {
+  const { g, R, accents, anims } = c;
+  const color = accents[Math.floor(R() * accents.length)];
+  const sign = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 0.6, 1.4 + R() * 2),
+    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
+  );
+  sign.position.set(x, 4 + R() * Math.max(1, h - 8), z + d / 2 + 0.05);
+  g.add(sign);
+  if (R() < 0.3) {
+    const phase = R() * 20;
+    anims.push((t) => { sign.visible = Math.sin(t * 7 + phase) > -0.6; });
+  }
+}
+
+// ---------- Coast ----------
+
+function buildCoast(c) {
+  const { g, R, o, cfg, anims } = c;
+
+  const sand = new THREE.Mesh(
+    new THREE.CircleGeometry(45, 64),
+    new THREE.MeshStandardMaterial({ color: cfg.ground, roughness: 1 })
+  );
+  sand.rotation.x = -Math.PI / 2;
+  g.add(sand);
+
+  // Sea: vertices bob in a sum of sine waves. Wave height is read live.
+  const seaGeo = new THREE.PlaneGeometry(900, 900, 120, 120);
+  seaGeo.rotateX(-Math.PI / 2);
+  const sea = new THREE.Mesh(
+    seaGeo,
+    new THREE.MeshStandardMaterial({ color: 0x1d6a8f, roughness: 0.15, metalness: 0.3 })
+  );
+  sea.position.y = -1.2;
+  g.add(sea);
+  const base = seaGeo.attributes.position.array.slice();
+  anims.push((t, dt, live) => {
+    const p = seaGeo.attributes.position.array;
+    const amp = live.waves;
+    for (let i = 0; i < p.length; i += 3) {
+      p[i + 1] = (Math.sin(base[i] * 0.05 + t * 1.3) * 0.35 + Math.cos(base[i + 2] * 0.04 + t) * 0.3) * amp;
+    }
+    seaGeo.attributes.position.needsUpdate = true;
+    seaGeo.computeVertexNormals();
+  });
+
+  // Lighthouse with a rotating beam.
+  const lh = new THREE.Group();
+  lh.position.set(34, 0, -40);
+  const tower = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.4, 2, 28, 24),
+    new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.6 })
+  );
+  tower.position.y = 14;
+  const band = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.72, 1.72, 4, 24),
+    new THREE.MeshStandardMaterial({ color: 0xc62828 })
+  );
+  band.position.y = 12;
+  const lantern = new THREE.Mesh(
+    new THREE.SphereGeometry(1.3, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xffe08a })
+  );
+  lantern.position.y = 29;
+  const beam = new THREE.SpotLight(0xffe08a, 500, 260, 0.2, 0.6, 1.5);
+  beam.position.y = 29;
+  beam.target.position.set(40, -20, 0);
+  lh.add(tower, band, lantern, beam, beam.target);
+  g.add(lh);
+  c.beams.push(beam);
+  anims.push((t) => {
+    beam.target.position.set(Math.cos(t * 0.7) * 60, -20, Math.sin(t * 0.7) * 60);
+  });
+
+  // Boat bobbing out on the water.
+  if (o.boat) {
+    const boat = new THREE.Group();
+    boat.position.set(-52, -0.9, 20);
+    const hull = new THREE.Mesh(
+      new THREE.BoxGeometry(8, 2, 3),
+      new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 })
+    );
+    const cabin = new THREE.Mesh(
+      new THREE.BoxGeometry(3, 2, 2),
+      new THREE.MeshStandardMaterial({ color: 0xeeeeee })
+    );
+    cabin.position.set(-1, 2, 0);
+    boat.add(hull, cabin);
+    g.add(boat);
+    anims.push((t) => {
+      boat.position.y = -0.9 + Math.sin(t * 1.1) * 0.2;
+      boat.rotation.z = Math.sin(t * 0.8) * 0.05;
+    });
+  }
+
+  // Rocks ringing the island.
+  const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x4a4f55, roughness: 0.9, flatShading: true });
+  for (let i = 0; i < o.rocks; i++) {
+    const a = R() * Math.PI * 2;
+    const r = 50 + R() * 45;
+    const s = 2 + R() * 4;
+    const rock = new THREE.Mesh(rockGeo, rockMat);
+    rock.scale.set(s * (1 + R()), s * 0.6, s * (1 + R()));
+    rock.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
+    g.add(rock);
+  }
+}
+
+// ---------- Space ----------
+
+function buildSpace(c) {
+  const { g, R, o, cfg, anims } = c;
+
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshStandardMaterial({ color: cfg.ground, roughness: 0.4, metalness: 0.2 })
+  );
+  floor.rotation.x = -Math.PI / 2;
+  const grid = new THREE.GridHelper(400, 80, cfg.accents[1], 0x243049);
+  grid.position.y = 0.02;
+  g.add(floor, grid);
+
+  // Rotating station: ring, hub, spokes, and a glowing core light.
+  const metal = new THREE.MeshStandardMaterial({ color: 0xb8c4d6, metalness: 0.3, roughness: 0.4 });
+  const station = new THREE.Group();
+  station.position.set(0, 22, -70);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(18, 2.2, 16, 80), metal);
+  ring.rotation.x = Math.PI / 2;
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 14, 24), metal);
+  const core = new THREE.PointLight(cfg.accents[1], 300, 120, 1.5);
+  station.add(ring, hub, core);
+  for (let k = 0; k < 4; k++) {
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(36, 0.8, 0.8), metal);
+    spoke.rotation.y = (k * Math.PI) / 4;
+    station.add(spoke);
+  }
+  g.add(station);
+  anims.push((t) => { station.rotation.y = t * 0.15; });
+
+  if (o.planet) {
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(120, 64, 48),
+      new THREE.MeshStandardMaterial({ color: cfg.accents[2], roughness: 0.9, fog: false })
+    );
+    planet.position.set(-260, 140, -420);
+    g.add(planet);
+  }
+
+  const starCount = STAR_COUNT[o.stars] ?? 0;
+  if (starCount > 0) {
+    const sp = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount; i++) {
+      const u = Math.random() * 2 - 1;
+      const th = Math.random() * Math.PI * 2;
+      const s = Math.sqrt(1 - u * u);
+      sp[i * 3] = 900 * s * Math.cos(th);
+      sp[i * 3 + 1] = 900 * u;
+      sp[i * 3 + 2] = 900 * s * Math.sin(th);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+    g.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.5, sizeAttenuation: false, fog: false })));
+  }
+
+  // Blinking antenna pillars. Density thins them out.
+  for (let i = 0; i < 14; i++) {
+    const x = (R() - 0.5) * 120;
+    const z = (R() - 0.5) * 120;
+    if (Math.hypot(x, z) < 12) continue;
+    const h = 6 + R() * 18;
+    const keep = R() < o.density;
+    if (!keep) continue;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, h, 12), metal);
+    pillar.position.set(x, h / 2, z);
+    const tip = new THREE.Mesh(
+      new THREE.SphereGeometry(0.5, 12, 8),
+      new THREE.MeshBasicMaterial({ color: c.accents[i % c.accents.length] })
+    );
+    tip.position.set(x, h + 0.5, z);
+    g.add(pillar, tip);
+    const phase = R() * 6;
+    anims.push((t) => { tip.visible = Math.sin(t * 3 + phase) > -0.2; });
+  }
+}
+
+// ---------- Entry point ----------
+
+// opts is the live options object. Values read in update() respond without a rebuild.
+export function buildWorld(group, spec, opts) {
+  const baseCfg = BIOMES[spec.biome];
+  const accents = PALETTES[opts.palette] || baseCfg.accents;
+  const cfg = { ...baseCfg, accents };
+
+  const R = rng(spec.seed + (opts.seedOffset | 0) * 7919);
+  const c = { g: group, R, o: opts, cfg, accents, anims: [], lamps: [], beams: [], fx: null };
+
+  if (spec.biome === 'city') buildCity(c);
+  else if (spec.biome === 'coast') buildCoast(c);
+  else buildSpace(c);
+
+  if (spec.biome === 'space') {
+    makeParticles(c, 'dust', DUST_COUNT[opts.quality] ?? 900, cfg.accents[1], 0.6, 1.2, 0.2);
+  } else {
+    makeParticles(c, 'rain', RAIN_COUNT[opts.quality] ?? 2400, 0xaed4ff, 0.45, 14, 0.12);
+  }
+
+  const { anims, lamps, beams, fx } = c;
+
+  return {
+    cfg,
+    beacons: cfg.beacons,
+    update(t, dt, player, act, live) {
+      for (const f of anims) f(t, dt, live);
+
+      for (const l of lamps) l.intensity = 30 * live.lampGlow;
+      for (const b of beams) b.intensity = 500 * live.lampGlow;
+
+      if (fx) {
+        // Dust is always on for space. Rain follows the weather level (0..1).
+        const level = fx.kind === 'dust' ? 1 : live.rain;
+        const active = Math.floor(fx.count * Math.min(1, level));
+        fx.points.geometry.setDrawRange(0, active);
+        if (active > 0) {
+          const p = fx.pos;
+          const drop = fx.fall * (1 + act * 0.5) * dt; // falls faster as the film progresses
+          for (let i = 1; i < p.length; i += 3) {
+            p[i] -= drop;
+            if (p[i] < 0) p[i] += 60;
+          }
+          fx.points.geometry.attributes.position.needsUpdate = true;
+          fx.points.position.set(player.x, 0, player.z);
+        }
+      }
+    },
+  };
+}

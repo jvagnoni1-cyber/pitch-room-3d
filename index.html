@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pitch Room 3D</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #000; color: #eee;
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+    #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+    #bar-top, #bar-bottom { position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 5; pointer-events: none; }
+    #bar-top { top: 0; }
+    #bar-bottom { bottom: 0; }
+
+    #panel { position: absolute; top: 16px; left: 16px; width: min(360px, calc(100vw - 32px));
+      background: rgba(10, 12, 22, 0.8); border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px; padding: 14px; pointer-events: auto; backdrop-filter: blur(6px); }
+    h1 { margin: 0 0 10px; font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd166; }
+    textarea { width: 100%; height: 76px; box-sizing: border-box; resize: vertical; padding: 8px;
+      background: #0b0d18; color: #eee; border: 1px solid #2a2f48; border-radius: 8px;
+      font-family: inherit; font-size: 14px; line-height: 1.4; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+    button { font-family: inherit; font-size: 12px; color: #eee; background: #1a1e33;
+      border: 1px solid #2f3556; border-radius: 999px; padding: 6px 10px; cursor: pointer; }
+    button:hover { background: #242a48; }
+    #build { background: #ffd166; color: #111; border-color: #ffd166; font-weight: 600; }
+    #build:hover { background: #ffdd8a; }
+    select { font-family: inherit; font-size: 12px; color: #eee; background: #0b0d18;
+      border: 1px solid #2f3556; border-radius: 8px; padding: 5px 6px; max-width: 100%; }
+    #status { margin-top: 10px; font-size: 12px; color: #9aa3c7; }
+
+    #options { position: absolute; top: 16px; right: 16px; width: min(320px, calc(100vw - 32px));
+      max-height: calc(100vh - 32px); overflow-y: auto; display: none; pointer-events: auto;
+      background: rgba(10, 12, 22, 0.86); border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(6px); }
+    #options.open { display: block; }
+    #options h2 { margin: 4px 0 8px; font-size: 13px; letter-spacing: 0.06em; text-transform: uppercase; color: #ffd166; }
+    details.group { border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 6px 0; }
+    details.group summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0; color: #dfe4ff; }
+    .opt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 8px;
+      font-size: 12px; padding: 5px 0; color: #c9cfe8; }
+    .opt input[type=range] { grid-column: 1 / 2; width: 100%; }
+    .opt output { font-variant-numeric: tabular-nums; color: #9aa3c7; min-width: 34px; text-align: right; }
+    .opt select { grid-column: 1 / 3; width: 100%; }
+    .opt input[type=checkbox] { justify-self: end; }
+    .opt span { grid-column: 1 / 2; }
+    #options .actions { display: flex; gap: 6px; margin-top: 8px; }
+
+    #caption { position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
+      max-width: min(620px, calc(100vw - 32px)); text-align: center; font-size: 15px;
+      padding: 10px 16px; border-radius: 10px; background: rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.1); }
+    #hint { position: absolute; left: 16px; bottom: 14px; font-size: 12px; color: #8a92b5; }
+    #labels { position: absolute; inset: 0; pointer-events: none; }
+    .label { position: absolute; left: 0; top: 0; translate: -50% -50%; font-weight: 700;
+      font-size: 16px; color: #ffd166; text-shadow: 0 0 8px rgba(255, 209, 102, 0.8); }
+    .label.done { opacity: 0.35; }
+  </style>
+</head>
+<body>
+  <canvas id="scene"></canvas>
+  <div id="bar-top"></div>
+  <div id="bar-bottom"></div>
+
+  <div id="hud">
+    <div id="panel">
+      <h1>Pitch Room 3D</h1>
+      <textarea id="pitch" spellcheck="false">A detective chases a stolen painting through a rain-soaked neon city</textarea>
+      <div class="row">
+        <button data-pitch="A detective chases a stolen painting through a rain-soaked neon city">Neon noir</button>
+        <button data-pitch="A lighthouse keeper finds a drifting ship during a storm on a rocky coast">Storm coast</button>
+        <button data-pitch="A station crew on a distant planet picks up an alien signal">Space station</button>
+      </div>
+      <div class="row">
+        <button id="build">Build the set</button>
+        <button id="reroll">Re-roll layout</button>
+        <button id="opts-toggle">Options</button>
+      </div>
+      <div class="row">
+        <select id="style" aria-label="Style preset">
+          <option value="">Style preset…</option>
+          <option value="noir">Noir</option>
+          <option value="blockbuster">Blockbuster</option>
+          <option value="horror">Horror</option>
+          <option value="musicVideo">Music video</option>
+          <option value="documentary">Documentary</option>
+          <option value="western">Western</option>
+          <option value="dream">Dreamscape</option>
+        </select>
+        <button id="reset">Reset options</button>
+      </div>
+      <div id="status">Ctrl/Cmd + Enter builds the set</div>
+    </div>
+
+    <div id="options">
+      <h2>Options</h2>
+      <div id="opt-groups"></div>
+    </div>
+
+    <div id="caption"></div>
+    <div id="labels"></div>
+    <div id="hint">Click the scene to look · WASD move · Shift to run · Esc to release the mouse</div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
