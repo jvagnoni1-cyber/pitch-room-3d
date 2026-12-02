@@ -10,6 +10,7 @@ import { DEFAULTS, STYLES, loadOptions, saveOptions, needsRebuild } from './opti
 import { GradeShader, GRADE_MODES } from './grade.js';
 import { mountOptions } from './ui.js';
 import { buildHiker, animateHiker, faceHiker, setHikerVisible } from './character.js';
+import { loadKit } from './assets.js';
 
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
@@ -710,5 +711,10 @@ function frame() {
 
 renderOptions();
 applyStatic();
-build(activePitch);
+statusEl.textContent = 'Loading models…';
 frame();
+// Models load in parallel, then the first set is built. A model that fails to load falls back to procedural art.
+loadKit().then((n) => {
+  console.info(`KayKit models loaded: ${n}`);
+  build(activePitch);
+});

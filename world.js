@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { SET_CFG, SET_BUILDERS, makeContext, addProp, addVehicle } from './sets.js';
+import { kit, kitOr } from './assets.js';
+
+const BUILDING_KEYS = ['city/building_A', 'city/building_B', 'city/building_C', 'city/building_D',
+  'city/building_E', 'city/building_F', 'city/building_G', 'city/building_H'];
 import { buildPalm, buildUmbrella, buildCrate, buildAntenna, buildCampChair } from './props.js';
 import { buildSportsCar, buildPoliceCar, buildVan } from './vehicles.js';
 
@@ -141,6 +145,18 @@ function buildCity(c) {
       const h = 6 + R() ** 2 * 50;
       const x = gx * 22 + (R() - 0.5) * 4;
       const z = gz * 22 + (R() - 0.5) * 4;
+
+      // KayKit building when it loaded, otherwise a plain box block.
+      const turn = Math.floor(R() * 4) * (Math.PI / 2);
+      const kb = kit(BUILDING_KEYS[Math.floor(R() * BUILDING_KEYS.length)]);
+      if (kb) {
+        kb.position.set(x, 0, z);
+        kb.rotation.y = turn;
+        g.add(kb);
+        c.obs.push({ x, z, r: kb.userData.obstacle });
+        if (R() < o.neon) addNeon(c, x, z, 9.4, 9.4, kb.userData.height, turn);
+        continue;
+      }
       const b = new THREE.Mesh(blockGeo, blockMat);
       b.scale.set(w, h, d);
       b.position.set(x, h / 2, z);
@@ -153,8 +169,10 @@ function buildCity(c) {
   // Street lamps along the x = -7 side of the main street.
   for (let i = 0; i < o.lamps; i++) {
     const z = (i - 3) * 24 + 12;
+    const post = kit('city/streetlight');
+    if (post) { post.position.set(-7, 0, z); g.add(post); }
     const lamp = new THREE.PointLight(0xffb36b, 30, 70, 1.5);
-    lamp.position.set(-7, 7, z);
+    lamp.position.set(-7, post ? 4.3 : 7, z);
     g.add(lamp);
     c.lamps.push(lamp);
     const bulb = new THREE.Mesh(
@@ -166,20 +184,23 @@ function buildCity(c) {
   }
 
   // Parked cars along the street. Two of them can be driven.
-  addVehicle(c, buildSportsCar(0xff3d5a, 0x2de2ff), -6, -30, 0);
-  addVehicle(c, buildVan(0xf6c31a), 6, 40, Math.PI);
-  addVehicle(c, buildPoliceCar(), -6, 60, 0, { drivable: true, maxSpeed: 22, accel: 16, turn: 2.0 });
-  addVehicle(c, buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff }), 6, -70, Math.PI, { drivable: true, maxSpeed: 24, accel: 18, turn: 2.2 });
+  addVehicle(c, kitOr('city/car_sedan', () => buildSportsCar(0xff3d5a, 0x2de2ff)), -6, -30, 0);
+  addVehicle(c, kitOr('city/car_taxi', () => buildVan(0xf6c31a)), 6, 40, Math.PI);
+  addVehicle(c, kitOr('city/car_police', buildPoliceCar), -6, 60, 0, { drivable: true, maxSpeed: 22, accel: 16, turn: 2.0 });
+  addVehicle(c, kitOr('city/car_hatchback', () => buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff })), 6, -70, Math.PI, { drivable: true, maxSpeed: 24, accel: 18, turn: 2.2 });
 }
 
-function addNeon(c, x, z, w, d, h) {
+function addNeon(c, x, z, w, d, h, rot = 0) {
   const { g, R, accents, anims } = c;
   const color = accents[Math.floor(R() * accents.length)];
   const sign = new THREE.Mesh(
     new THREE.PlaneGeometry(w * 0.6, 1.4 + R() * 2),
     new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide })
   );
-  sign.position.set(x, 4 + R() * Math.max(1, h - 8), z + d / 2 + 0.05);
+  // Sits on the front face of the block, turned with the block.
+  const out = d / 2 + 0.05;
+  sign.position.set(x + Math.sin(rot) * out, 4 + R() * Math.max(1, h - 8), z + Math.cos(rot) * out);
+  sign.rotation.y = rot;
   g.add(sign);
   if (R() < 0.3) {
     const phase = R() * 20;

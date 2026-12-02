@@ -47,6 +47,8 @@ Style presets (Noir, Blockbuster, Horror, Music video, Documentary, Western, Dre
 
 - `index.html`: layout, styles, and the preset buttons
 - `main.js`: renderer, orbit camera, input, player states (walk, sit, drive), collision, shadows, story beats, per-frame loop
+- `assets.js`: the model manifest (file, scale, facing) and the loader. Models that fail to load fall back to the procedural art.
+- `assets/`: KayKit models and textures (CC0), grouped by pack. See `assets/LICENSES.md`.
 - `world.js`: pitch parsing, set selection, and the city, coast and space builders
 - `sets.js`: the campsite, street race and living room builders, with their collision circles, vehicles and interactables
 - `kit.js`: shared materials, cached geometry and helper functions
@@ -58,8 +60,14 @@ Style presets (Noir, Blockbuster, Horror, Music video, Documentary, Western, Dre
 - `ui.js`: builds the options panel from the option list
 - `grade.js`: colour grades, grain, and vignette shader
 
+## Adding models
+
+Each model in `assets.js` has a `file`, a `scale` (to bring the pack's units to metres) and an optional `rot` (a Y-rotation in radians, to fix facing). To add a pack, copy its glTF files and their `.bin` and texture files into a folder under `assets/`, add entries to `MANIFEST`, then call `kit('key')` or `kitOr('key', fallback)` from a builder.
+
 ## Known limits
 
-- The models are procedural: built from primitives in code, not sculpted assets. They are stylised, not photoreal.
+- Most of the set is still procedural: the campsite tents and chairs, the hiker, the TV, the boat, the coast and space sets, and the ATV.
+- The KayKit models were measured and loaded in Node, but not yet looked at in a browser. Facing and placement are unverified for everything except the cars (which were checked from their wheel positions). The furniture (couch, armchair) may need a `rot` of π if sitters end up facing the wall.
+- The FBX packs (characters, weapons) and the Brackeys and Binbun effects are not used yet. The FBX pack has no licence file, and the Binbun pack is a Godot project.
 - Collision uses simple circles, so tight spaces can feel rough.
 - Performance depends on the machine. Use the Quality option (Low for older school laptops) and turn off shadows if the frame rate drops.

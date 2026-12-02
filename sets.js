@@ -10,6 +10,12 @@
 
 import * as THREE from 'three';
 import { mats, rbox, cyl, sphere, group, mesh, surface } from './kit.js';
+import { kitOr } from './assets.js';
+
+// KayKit models for the sets. Each falls back to the procedural builder if it didn't load.
+const TREE_KEYS = ['forest/Tree_1_A', 'forest/Tree_2_A', 'forest/Tree_3_A', 'forest/Tree_4_A', 'forest/Tree_Bare_1_A'];
+const BUSH_KEYS = ['forest/Bush_1_A', 'forest/Bush_2_A', 'forest/Bush_3_A'];
+const ROCK_KEYS = ['forest/Rock_1_A', 'forest/Rock_2_A', 'forest/Rock_3_A'];
 import {
   buildTent, buildCampChair, buildCooler, buildSleepingBag, buildBackpack, buildLantern,
   buildCampfire, buildPicnicTable, buildPine, buildBush, buildRock, buildLog,
@@ -127,7 +133,9 @@ export function buildCamp(c) {
     const z = Math.sin(a) * r;
     if (inClearing(x, z) || inRiver(x)) continue;
     const col = [0x2e5b3a, 0x3a6b3f, 0x24503a][Math.floor(R() * 3)];
-    addProp(c, buildPine(col, 0.9 + R() * 0.8), x, z, R() * Math.PI * 2);
+    const treeKey = TREE_KEYS[Math.floor(R() * TREE_KEYS.length)];
+    // Trees block only at the trunk, so the player can walk up to them.
+    addProp(c, kitOr(treeKey, () => buildPine(col, 0.9 + R() * 0.8)), x, z, R() * Math.PI * 2, 0.7);
   }
   for (let i = 0; i < 40; i++) {
     const a = R() * Math.PI * 2;
@@ -135,7 +143,7 @@ export function buildCamp(c) {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (inClearing(x, z) || inRiver(x)) continue;
-    addProp(c, buildBush([0x3f7d45, 0x4f8f4a, 0x2f6b3a][i % 3], i + 2), x, z, R() * 6);
+    addProp(c, kitOr(BUSH_KEYS[i % BUSH_KEYS.length], () => buildBush([0x3f7d45, 0x4f8f4a, 0x2f6b3a][i % 3], i + 2)), x, z, R() * 6, 0);
   }
   for (let i = 0; i < 14; i++) {
     const a = R() * Math.PI * 2;
@@ -143,7 +151,7 @@ export function buildCamp(c) {
     const x = Math.cos(a) * r;
     const z = Math.sin(a) * r;
     if (inClearing(x, z) || inRiver(x)) continue;
-    addProp(c, buildRock(0x6b7078, 0.7 + R() * 0.8), x, z, R() * 6);
+    addProp(c, kitOr(ROCK_KEYS[Math.floor(R() * ROCK_KEYS.length)], () => buildRock(0x6b7078, 0.7 + R() * 0.8)), x, z, R() * 6);
   }
 
   // Two tents, sleeping bags and a backpack.
@@ -214,20 +222,20 @@ export function buildRace(c) {
   }
   for (const [x, z] of [[-14, 24], [14, 24], [-14, -100], [14, -100]]) addProp(c, buildTyreStack(4), x, z, 0);
   for (let z = 10; z > -110; z -= 30) {
-    addProp(c, buildStreetLamp(0xffd9a0), -11.4, z, 0);
-    addProp(c, buildStreetLamp(0xffd9a0), 11.4, z - 15, 0);
+    addProp(c, kitOr('city/streetlight', () => buildStreetLamp(0xffd9a0)), -11.4, z, 0);
+    addProp(c, kitOr('city/streetlight', () => buildStreetLamp(0xffd9a0)), 11.4, z - 15, 0);
   }
   for (let z = -4; z > -70; z -= 9) {
-    addProp(c, buildCone(), 2.4, z, 0);
+    addProp(c, kitOr('platformer/cone', buildCone), 2.4, z, 0);
   }
 
-  // Parked cars in the lanes; the police car, the white sports car and the pink car can be driven.
-  addVehicle(c, buildSportsCar(0xff3d5a, 0x2de2ff), -3.6, -12, 0);
-  addVehicle(c, buildMuscleCar(0xe0a422, 0x1e8c6e), 3.6, -12, Math.PI);
-  addVehicle(c, buildPoliceCar(), -3.6, -26, 0, { drivable: true, maxSpeed: 26, accel: 18, turn: 2.1 });
-  addVehicle(c, buildVan(0xf6c31a), 3.6, -32, Math.PI);
-  addVehicle(c, buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff }), -3.6, -44, 0, { drivable: true, maxSpeed: 28, accel: 20, turn: 2.2 });
-  addVehicle(c, buildSportsCar(0xff2d75, 0x2de2ff), 3.6, -52, Math.PI, { drivable: true, maxSpeed: 24, accel: 16, turn: 2.0 });
+  // Parked cars in the lanes; the police car and two others can be driven.
+  addVehicle(c, kitOr('city/car_hatchback', () => buildSportsCar(0xff3d5a, 0x2de2ff)), -3.6, -12, 0);
+  addVehicle(c, kitOr('city/car_stationwagon', () => buildMuscleCar(0xe0a422, 0x1e8c6e)), 3.6, -12, Math.PI);
+  addVehicle(c, kitOr('city/car_police', buildPoliceCar), -3.6, -26, 0, { drivable: true, maxSpeed: 26, accel: 18, turn: 2.1 });
+  addVehicle(c, kitOr('city/car_taxi', () => buildVan(0xf6c31a)), 3.6, -32, Math.PI);
+  addVehicle(c, kitOr('city/car_sedan', () => buildSportsCar(0xf2f4f7, 0x1d3f7a, { underglowColor: 0x5ec8ff })), -3.6, -44, 0, { drivable: true, maxSpeed: 28, accel: 20, turn: 2.2 });
+  addVehicle(c, kitOr('city/car_hatchback', () => buildSportsCar(0xff2d75, 0x2de2ff)), 3.6, -52, Math.PI, { drivable: true, maxSpeed: 24, accel: 16, turn: 2.0 });
   return c;
 }
 
@@ -246,7 +254,7 @@ export function buildHome(c) {
   // Window, AC unit, picture and cabinets on the back wall.
   wallItem(c, buildWindow(1.8, 1.3), -2.2, 1.9);
   wallItem(c, buildWallAC(), -4.4, 2.7);
-  wallItem(c, buildPictureFrame(0.9, 0.7, 0xe9a13b), -4.5, 1.4);
+  wallItem(c, kitOr('furniture/pictureframe_large_A', () => buildPictureFrame(0.9, 0.7, 0xe9a13b)), -4.5, 1.4);
   wallItem(c, buildCabinet(0x2b2e35), 4.4, 2.2);
   wallItem(c, buildCabinet(0x2b2e35), 4.4, 0.45);
 
@@ -262,14 +270,14 @@ export function buildHome(c) {
 
   // Sofa facing the TV, with the coffee table between them.
   const sofaRot = Math.PI;
-  addProp(c, buildSofa(0xd9c7b2, 0xe9dccb), 2.3, 0.8, sofaRot, 1.2);
+  addProp(c, kitOr('furniture/couch', () => buildSofa(0xd9c7b2, 0xe9dccb)), 2.3, 0.8, sofaRot, 1.2);
   addSeat(c, 2.3, 0.8, sofaRot, -0.6, 0.1, 'Sit on the sofa');
   addSeat(c, 2.3, 0.8, sofaRot, 0.6, 0.1, 'Sit on the sofa');
   addProp(c, buildCoffeeTable(), 2.3, -0.9, 0, 0.8);
   place(c, buildFruitBowl(), 2.3, -0.9, 0, 0.53);
   place(c, buildMug(0xf3efe6), 2.8, -0.6, 0, 0.53);
   place(c, buildMug(0xd9463a), 1.8, -1.2, 0, 0.53);
-  place(c, buildRug(0xb8553a), 2.3, -0.5, 0, 0);
+  place(c, kitOr('furniture/rug_rectangle_A', () => buildRug(0xb8553a)), 2.3, -0.5, 0, 0);
 
   // Blue armchair turned toward the coffee table.
   const armRot = 2.09;
@@ -277,9 +285,9 @@ export function buildHome(c) {
   addSeat(c, -2.2, 1.6, armRot, 0, 0.05, 'Sit in the armchair');
 
   // Floor lamp (a warm light), plants, dumbbells.
-  addProp(c, buildFloorLamp(), -4.3, 2.6, 0, 0.3);
+  addProp(c, kitOr('furniture/lamp_standing', buildFloorLamp), -4.3, 2.6, 0, 0.3);
   const lampLight = new THREE.PointLight(0xffd58a, 26, 9, 2);
-  lampLight.position.set(-4.3, 1.45, 2.6);
+  lampLight.position.set(-4.3, 1.9, 2.6);
   g.add(lampLight);
   c.lamps.push(lampLight);
   addProp(c, buildTopiary(0x8a5a2b), 5.1, 3.2, 0, 0.35);
